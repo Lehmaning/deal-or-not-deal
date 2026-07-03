@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deal or No Deal - 黄金开箱夺宝战</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome 图标 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&family=Noto+Sans+SC:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans SC', 'Montserrat', sans-serif;
+            background: radial-gradient(circle at center, #1e1b4b 0%, #0f0728 100%);
+            min-height: 100vh;
+            color: #ffffff;
+            overflow-x: hidden;
+        }
+
+        /* 箱子 3D 翻转与微动动画 */
+        .case-card {
+            perspective: 1000px;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .case-card:hover {
+            transform: translateY(-5px) scale(1.05);
+            box-shadow: 0 10px 25px -5px rgba(234, 179, 8, 0.4);
+        }
+        .case-card:active {
+            transform: translateY(0) scale(0.95);
+        }
+
+        /* 霓虹发光效果 */
+        .neon-glow-gold {
+            box-shadow: 0 0 15px rgba(234, 179, 8, 0.5);
+            text-shadow: 0 0 10px rgba(234, 179, 8, 0.6);
+        }
+
+        /* 隐藏滚动条 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* 逼真的银行家来电动画 */
+        @keyframes phone-ring {
+            0% { transform: rotate(0) scale(1); }
+            10% { transform: rotate(15deg) scale(1.1); }
+            20% { transform: rotate(-15deg) scale(1.1); }
+            30% { transform: rotate(14deg) scale(1.1); }
+            40% { transform: rotate(-14deg) scale(1.1); }
+            50% { transform: rotate(10deg) scale(1); }
+            60% { transform: rotate(-10deg) scale(1); }
+            100% { transform: rotate(0) scale(1); }
+        }
+        .ringing {
+            animation: phone-ring 0.8s infinite;
+        }
+    </style>
+</head>
+<body class="flex flex-col min-height-screen justify-between p-3 md:p-6 no-scrollbar">
+
+    <!-- 顶部状态栏 -->
+    <header class="w-full max-w-6xl mx-auto mb-4">
+        <div class="flex flex-col md:flex-row justify-between items-center gap-4 bg-gray-900/80 backdrop-blur-md p-4 rounded-2xl border border-yellow-500/30">
+            <div class="flex items-center gap-3">
+                <div class="bg-yellow-500 text-slate-950 p-2.5 rounded-xl font-black text-xl tracking-wider shadow-lg shadow-yellow-500/20">
+                    DEAL OR NO DEAL
+                </div>
+                <div class="hidden sm:block">
+                    <h1 class="text-sm font-bold text-yellow-400">黄金开箱夺宝战</h1>
+                    <p class="text-xs text-gray-400">直面资本家银行家，赢取虚拟百万财富</p>
+                </div>
+            </div>
+            
+            <!-- 游戏提示信息栏 -->
+            <div id="game-status-msg" class="text-center md:text-right px-4 py-2 bg-slate-950/60 rounded-xl border border-slate-800 flex-1 md:flex-none">
+                <span class="text-sm text-gray-400 block">当前状态</span>
+                <span id="status-text" class="text-base font-semibold text-yellow-300">请选择您的专属手提箱！</span>
+            </div>
+
+            <!-- 右侧操作与重置按钮 -->
+            <div class="flex items-center gap-2">
+                <button id="rules-btn" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 rounded-xl text-xs transition duration-200 border border-slate-700">
+                    <i class="fa-solid fa-circle-info mr-1"></i> 规则
+                </button>
+                <!-- 使用内联 onclick 触发，绝对有效 -->
+                <button onclick="initGame()" class="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-bold transition duration-200 shadow-md shadow-red-600/20">
+                    <i class="fa-solid fa-rotate-left mr-1"></i> 重开
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 游戏主容器 -->
+    <main class="w-full max-w-6xl mx-auto flex-1 grid grid-cols-12 gap-4 items-stretch mb-4">
+        <!-- 左侧奖金列表 (小金额) -->
+        <div id="left-amounts" class="col-span-3 lg:col-span-2 flex flex-col justify-between gap-1.5 py-1"></div>
+
+        <!-- 中间操作面板 -->
+        <div class="col-span-6 lg:col-span-8 flex flex-col justify-between bg-slate-950/50 backdrop-blur-sm p-4 rounded-3xl border border-slate-800/80 relative min-h-[500px]">
+            <!-- 步骤指示器 -->
+            <div id="step-indicator" class="flex justify-between items-center bg-slate-900/60 px-4 py-2 rounded-xl mb-4 text-xs font-semibold text-gray-400">
+                <div class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-yellow-500 inline-block"></span>
+                    <span id="round-num-display">第 1 轮</span>
+                </div>
+                <div id="cases-left-to-open">需开启箱子: <span class="text-yellow-400 font-bold text-sm">6</span> 个</div>
+                <div class="text-slate-500 hidden sm:block">剩余箱子: <span id="remaining-total-cases" class="text-white">26</span>/26</div>
+            </div>
+
+            <!-- 玩家专属箱子展示区 -->
+            <div id="player-case-area" class="hidden flex-col items-center justify-center p-4 bg-yellow-500/10 rounded-2xl border border-yellow-500/30 mb-4 animate-fade-in">
+                <span class="text-xs text-yellow-500/80 font-bold tracking-widest mb-1">您的专属手提箱</span>
+                <div class="flex items-center gap-3">
+                    <div id="player-case-box" class="w-16 h-12 bg-gradient-to-br from-yellow-400 to-yellow-600 rounded-lg flex items-center justify-center shadow-lg border border-yellow-300 relative">
+                        <span id="player-case-number" class="text-slate-950 font-black text-xl"></span>
+                        <div class="absolute -top-1 left-1/2 -translate-x-1/2 w-4 h-1.5 bg-slate-700 rounded-t-sm"></div>
+                    </div>
+                    <div class="text-left hidden sm:block">
+                        <p class="text-xs text-slate-400">该箱内的金额已为您锁定</p>
+                        <p class="text-sm font-bold text-white">坚持到底，或者狠狠割资本家一刀！</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 游戏主舞台：手提箱陈列馆 -->
+            <div id="cases-grid" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 p-2 overflow-y-auto max-h-[420px] flex-grow no-scrollbar">
+                <!-- 动态生成手提箱 -->
+            </div>
+            
+            <div class="mt-4 pt-4 border-t border-slate-900 text-center text-xs text-slate-500">
+                策略：排除小金额箱子，拉高剩余金额的期望值(EV)，诱骗银行家报出天价！
+            </div>
+        </div>
+
+        <!-- 右侧奖金列表 (大金额) -->
+        <div id="right-amounts" class="col-span-3 lg:col-span-2 flex flex-col justify-between gap-1.5 py-1"></div>
+    </main>
+
+    <!-- 底部 -->
+    <footer class="w-full text-center text-xs text-slate-600 mt-2 py-2">
+        &copy; 2026 Deal or No Deal 黄金博弈舱.
+    </footer>
+
+    <!-- ================= 弹窗系统 ================= -->
+    <!-- 1. 银行家来电报价弹窗 -->
+    <div id="banker-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-md flex items-center justify-center z-50 hidden transition-opacity duration-300 opacity-0">
+        <div class="bg-gradient-to-b from-slate-900 to-slate-950 p-6 rounded-3xl border border-yellow-500/40 w-11/12 max-w-md text-center shadow-2xl relative overflow-hidden">
+            <div id="banker-calling-ui" class="py-6">
+                <div class="w-24 h-24 bg-red-600/20 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4 border border-red-500/30 ringing shadow-lg shadow-red-600/10">
+                    <i class="fa-solid fa-phone-volume text-4xl"></i>
+                </div>
+                <h3 class="text-xl font-black text-white tracking-wide">银行家来电...</h3>
+                <p class="text-sm text-gray-400 mt-2">那个贪婪狡诈的家伙在疯狂敲击计算器了...</p>
+                <button id="answer-phone-btn" class="mt-6 px-8 py-3 bg-green-600 hover:bg-green-500 text-white font-bold rounded-xl transition duration-200 shadow-lg shadow-green-600/20 text-sm">
+                    <i class="fa-solid fa-phone mr-2"></i> 接听他的挑衅热线
+                </button>
+            </div>
+
+            <div id="banker-offer-ui" class="hidden py-4">
+                <div class="w-20 h-20 bg-yellow-500/10 text-yellow-400 rounded-full flex items-center justify-center mx-auto mb-3 border border-yellow-500/30">
+                    <i class="fa-solid fa-piggy-bank text-3xl"></i>
+                </div>
+                <h3 class="text-lg font-bold text-gray-300">银行家最终折现报价</h3>
+                
+                <div class="my-4 py-3 bg-slate-950/80 rounded-2xl border border-slate-800/50 shadow-inner">
+                    <span class="text-sm text-yellow-500/70 block font-semibold">OFFER</span>
+                    <span id="banker-offer-amount" class="text-4xl font-extrabold text-yellow-400 tracking-tight neon-glow-gold">0</span>
+                </div>
+
+                <div class="px-4 mb-6">
+                    <p id="banker-offer-comment" class="text-xs text-yellow-300 italic border-l-2 border-yellow-500 bg-slate-900 py-2.5 px-3 rounded-r-lg leading-relaxed text-left">"仔细考虑一下吧..."</p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-4">
+                    <button id="choice-deal-btn" class="py-4 bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-500 text-white font-black rounded-2xl shadow-lg shadow-green-600/20 text-base transition transform hover:scale-105 active:scale-95">
+                        DEAL <span class="block text-xs font-normal opacity-80">(成交落袋)</span>
+                    </button>
+                    <button id="choice-nodeal-btn" class="py-4 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 text-white font-black rounded-2xl shadow-lg shadow-red-600/20 text-base transition transform hover:scale-105 active:scale-95">
+                        NO DEAL <span class="block text-xs font-normal opacity-80">(拒绝出价)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. 开箱动画与展示弹窗 -->
+    <div id="reveal-modal" class="fixed inset-0 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center z-50 hidden transition-opacity duration-300 opacity-0">
+        <div class="text-center p-6 max-w-sm w-full">
+            <h4 id="reveal-title" class="text-sm text-gray-400 font-bold uppercase tracking-widest mb-2">手提箱已开启</h4>
+            <div id="reveal-case-box" class="w-48 h-36 mx-auto bg-gradient-to-br from-slate-700 to-slate-900 rounded-2xl flex flex-col items-center justify-center shadow-2xl border border-slate-600 relative mb-6 transition-all duration-500">
+                <div class="absolute -top-3 left-1/2 -translate-x-1/2 w-16 h-4 bg-slate-500 rounded-t-lg"></div>
+                <div class="absolute top-4 left-6 w-4 h-4 bg-yellow-500 rounded-full"></div>
+                <div class="absolute top-4 right-6 w-4 h-4 bg-yellow-500 rounded-full"></div>
+                <span id="reveal-case-number" class="text-6xl font-black text-white/90">?</span>
+            </div>
+            <div id="reveal-amount-container" class="opacity-0 scale-75 transition-all duration-500 py-3 px-6 bg-slate-900 rounded-2xl border border-slate-800">
+                <span class="text-xs text-gray-400 block mb-1">排除了内藏奖金</span>
+                <span id="reveal-amount-value" class="text-4xl font-black text-white">0</span>
+            </div>
+            <button id="reveal-continue-btn" class="mt-8 px-8 py-3 bg-yellow-500 hover:bg-yellow-400 text-slate-950 font-black rounded-xl transition duration-200 text-sm shadow-lg shadow-yellow-500/20">
+                继续排雷
+            </button>
+        </div>
+    </div>
+
+    <!-- 3. 终极一击：是否交换 -->
+    <div id="swap-modal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center z-50 hidden transition-opacity duration-300 opacity-0">
+        <div class="bg-slate-900 p-6 rounded-3xl border border-yellow-500/40 w-11/12 max-w-md text-center shadow-2xl">
+            <div class="w-16 h-16 bg-blue-500/10 text-blue-400 rounded-full flex items-center justify-center mx-auto mb-4 border border-blue-500/30">
+                <i class="fa-solid fa-right-left text-2xl"></i>
+            </div>
+            <h3 class="text-xl font-bold text-white mb-2">终局之战：是否交换手提箱？</h3>
+            <p class="text-sm text-gray-400 mb-6 leading-relaxed">
+                场上仅剩最后一个箱子与您的专属箱子。你们之间有一个是极低金额，另一个则是留在场上的最高奖金！命运各占 50%。要改变主意吗？
+            </p>
+            <div class="grid grid-cols-2 gap-4 mb-6">
+                <div class="p-4 bg-yellow-500/10 rounded-2xl border border-yellow-500/30">
+                    <span class="text-xs text-yellow-500 block mb-1">您的原箱</span>
+                    <span id="swap-player-case" class="text-2xl font-black text-white">箱子 #0</span>
+                </div>
+                <div class="p-4 bg-blue-500/10 rounded-2xl border border-blue-500/30">
+                    <span class="text-xs text-blue-400 block mb-1">备选箱</span>
+                    <span id="swap-last-case" class="text-2xl font-black text-white">箱子 #0</span>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 gap-4">
+                <button id="choice-keep-btn" class="py-3 bg-yellow-500 hover:bg-yellow-400 text-slate-950 font-black rounded-xl text-sm transition">
+                    不交换 (咬定原箱)
+                </button>
+                <button id="choice-swap-btn" class="py-3 bg-blue-600 hover:bg-blue-500 text-white font-black rounded-xl text-sm transition">
+                    拼了！交换箱子
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. 结算大弹窗 -->
+    <div id="result-modal" class="fixed inset-0 bg-slate-950/95 backdrop-blur-md flex items-center justify-center z-50 hidden transition-opacity duration-300 opacity-0">
+        <div class="bg-gradient-to-b from-slate-900 via-slate-950 to-purple-950 p-8 rounded-3xl border-2 border-yellow-500/50 w-11/12 max-w-lg text-center shadow-2xl relative overflow-hidden">
+            <div class="w-24 h-24 bg-yellow-500 text-slate-950 rounded-full flex items-center justify-center mx-auto mb-6 shadow-xl shadow-yellow-500/20 border-4 border-yellow-300">
+                <i class="fa-solid fa-trophy text-4xl"></i>
+            </div>
+            <h2 id="result-title" class="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-amber-400 to-yellow-500 mb-2">恭喜获得财富！</h2>
+            <p id="result-source" class="text-sm text-gray-400 mb-6">您达成了交易</p>
+            
+            <!-- 最终所得金额展示 -->
+            <div class="my-6 py-4 bg-slate-950 rounded-2xl border border-yellow-500/30 max-w-sm mx-auto shadow-inner">
+                <span class="text-xs text-yellow-500 block font-bold mb-1">最终落袋金额</span>
+                <span id="result-amount" class="text-5xl font-black text-yellow-400 tracking-tight neon-glow-gold">0</span>
+            </div>
+
+            <!-- 高对比底牌对比展示区域 -->
+            <div id="result-comparison-area" class="my-4 p-4 bg-slate-950/80 rounded-2xl border border-slate-800 flex flex-col sm:flex-row gap-4 justify-around items-center">
+                <div class="text-center">
+                    <span class="text-xs text-gray-400 block mb-1">您的专属箱子 (#<span id="result-player-case-num" class="font-bold text-white">0</span>) 实际藏有</span>
+                    <span id="result-player-case-amount" class="text-2xl font-black text-yellow-400">0</span>
+                </div>
+                <div id="result-comparison-vs" class="hidden sm:block text-slate-600 font-extrabold text-sm">VS</div>
+                <div id="result-other-case-area" class="text-center">
+                    <span class="text-xs text-gray-400 block mb-1">另一个备选箱 (#<span id="result-other-case-num" class="font-bold text-white">0</span>) 实际藏有</span>
+                    <span id="result-other-case-amount" class="text-2xl font-black text-blue-400">0</span>
+                </div>
+            </div>
+
+            <p id="result-evaluation" class="text-sm text-gray-300 px-4 mb-8 leading-relaxed"></p>
+            <!-- 直接使用 onclick 触发重新启动，避免 JS 绑定失效导致的无反应 Bug -->
+            <button onclick="initGame()" class="px-10 py-4 bg-gradient-to-r from-yellow-500 to-amber-500 hover:from-yellow-400 hover:to-amber-400 text-slate-950 font-black rounded-xl text-base tracking-wider shadow-lg shadow-yellow-500/20 transition-all duration-200 transform hover:scale-105 active:scale-95">
+                再玩一次 挑战极限
+            </button>
+        </div>
+    </div>
+
+    <!-- 5. 规则说明弹窗 -->
+    <div id="rules-modal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center z-50 hidden transition-opacity duration-300 opacity-0">
+        <div class="bg-slate-900 p-6 rounded-3xl border border-slate-700 w-11/12 max-w-lg text-left shadow-2xl">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-800 pb-3">
+                <h3 class="text-lg font-bold text-yellow-400"><i class="fa-solid fa-circle-info"></i> 黄金博弈法则</h3>
+                <button id="close-rules-btn" class="text-gray-400 hover:text-white transition"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="text-sm text-gray-300 space-y-3 max-h-[380px] overflow-y-auto pr-2 no-scrollbar">
+                <p><strong>1. 选定专属箱：</strong> 开局选择一个箱子，它可能藏有 1,000,000，也可能只有 1 分钱，它将成为你的王牌。</p>
+                <p><strong>2. 逐步排雷：</strong> 开启其他箱子，排雷顺序决定期望值（EV）。排雷越多，场上的博弈越激烈。</p>
+                <p><strong>3. 挑衅的银行家：</strong> 每轮结束，银行家会拨打热线，用充满挑衅的低报价刺激你继续冒险，或者在后期用看似丰厚的钱诱骗你落袋。记住，他的目标是保护他自己的钱包！</p>
+                <p><strong>4. 成交与死斗：</strong> 接受出价即游戏结束。拒绝到底，你将在原箱 and 备选箱之间做出最终命运之选。</p>
+            </div>
+            <button id="rules-confirm-btn" class="mt-6 w-full py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl text-sm transition">
+                明白，开撕资本家！
+            </button>
+        </div>
+    </div>
+
+    <!-- ================= 游戏逻辑脚本 ================= -->
+    <script>
+        const PRIZE_AMOUNTS = [
+            0.01, 1, 5, 10, 25, 50, 75, 100, 200, 300, 400, 500, 750, 1000,
+            5000, 10000, 25000, 50000, 75000, 100000, 200000, 300000, 400000, 500000, 750000, 1000000
+        ];
+
+        const ROUND_SCENARIOS = [6, 5, 4, 3, 2, 1, 1, 1, 1, 1];
+
+        // 学术模型期望折损率
+        const BANKER_PERCENTAGES = [0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.75, 0.85, 0.90, 0.95];
+
+        let cases = [];
+        let playerCaseId = null;
+        let currentRound = 0;
+        let casesToOpenThisRound = 0;
+        let openedPrizeSet = new Set();
+        let gameState = 'START';
+        let currentOffer = 0;
+
+        // DOM Elements
+        const leftAmountsDiv = document.getElementById('left-amounts');
+        const rightAmountsDiv = document.getElementById('right-amounts');
+        const casesGrid = document.getElementById('cases-grid');
+        const statusText = document.getElementById('status-text');
+        const roundNumDisplay = document.getElementById('round-num-display');
+        const casesLeftToOpen = document.getElementById('cases-left-to-open');
+        const remainingTotalCases = document.getElementById('remaining-total-cases');
+        const playerCaseArea = document.getElementById('player-case-area');
+        const playerCaseBox = document.getElementById('player-case-box');
+        const playerCaseNumber = document.getElementById('player-case-number');
+
+        const bankerModal = document.getElementById('banker-modal');
+        const bankerCallingUi = document.getElementById('banker-calling-ui');
+        const bankerOfferUi = document.getElementById('banker-offer-ui');
+        const answerPhoneBtn = document.getElementById('answer-phone-btn');
+        const bankerOfferAmount = document.getElementById('banker-offer-amount');
+        const bankerOfferComment = document.getElementById('banker-offer-comment');
+        const choiceDealBtn = document.getElementById('choice-deal-btn');
+        const choiceNoDealBtn = document.getElementById('choice-nodeal-btn');
+
+        const revealModal = document.getElementById('reveal-modal');
+        const revealTitle = document.getElementById('reveal-title');
+        const revealCaseBox = document.getElementById('reveal-case-box');
+        const revealCaseNumber = document.getElementById('reveal-case-number');
+        const revealAmountContainer = document.getElementById('reveal-amount-container');
+        const revealAmountValue = document.getElementById('reveal-amount-value');
+        const revealContinueBtn = document.getElementById('reveal-continue-btn');
+
+        const swapModal = document.getElementById('swap-modal');
+        const swapPlayerCase = document.getElementById('swap-player-case');
+        const swapLastCase = document.getElementById('swap-last-case');
+        const choiceKeepBtn = document.getElementById('choice-keep-btn');
+        const choiceSwapBtn = document.getElementById('choice-swap-btn');
+
+        const resultModal = document.getElementById('result-modal');
+        const resultTitle = document.getElementById('result-title');
+        const resultSource = document.getElementById('result-source');
+        const resultAmount = document.getElementById('result-amount');
+        const resultEvaluation = document.getElementById('result-evaluation');
+
+        // 新增定义，修复 rulesModal 未定义的 ReferenceError Bug
+        const rulesModal = document.getElementById('rules-modal');
+
+        function formatMoney(amount) {
+            if (amount < 1) return `${amount.toFixed(2)}`;
+            return `${amount.toLocaleString('zh-CN')}`;
+        }
+
+        function buildAmountBoards() {
+            leftAmountsDiv.innerHTML = '';
+            rightAmountsDiv.innerHTML = '';
+
+            PRIZE_AMOUNTS.forEach((amount, index) => {
+                const item = document.createElement('div');
+                item.id = `amt-${amount}`;
+                item.className = "flex items-center justify-center py-1 sm:py-2 px-1.5 sm:px-3 text-[10px] sm:text-xs md:text-sm font-black rounded-lg transition-all duration-300 shadow-sm border border-slate-800/80 bg-slate-900/60 text-slate-100";
+                item.innerText = formatMoney(amount);
+
+                if (index < 13) {
+                    leftAmountsDiv.appendChild(item);
+                } else {
+                    item.classList.add('border-amber-500/20');
+                    rightAmountsDiv.appendChild(item);
+                }
+            });
+        }
+
+        function updateAmountBoards() {
+            PRIZE_AMOUNTS.forEach(amount => {
+                const element = document.getElementById(`amt-${amount}`);
+                if (element) {
+                    if (openedPrizeSet.has(amount)) {
+                        element.className = "flex items-center justify-center py-1 sm:py-2 px-1.5 sm:px-3 text-[10px] sm:text-xs md:text-sm font-semibold rounded-lg bg-slate-950/40 text-slate-700 border border-transparent line-through scale-90";
+                    } else {
+                        const index = PRIZE_AMOUNTS.indexOf(amount);
+                        if (index < 13) {
+                            element.className = "flex items-center justify-center py-1 sm:py-2 px-1.5 sm:px-3 text-[10px] sm:text-xs md:text-sm font-black rounded-lg bg-gradient-to-r from-blue-900/60 to-indigo-900/60 text-indigo-200 border border-indigo-500/40 neon-glow-indigo shadow-md";
+                        } else {
+                            element.className = "flex items-center justify-center py-1 sm:py-2 px-1.5 sm:px-3 text-[10px] sm:text-xs md:text-sm font-black rounded-lg bg-gradient-to-r from-yellow-600/60 to-amber-700/60 text-yellow-100 border border-yellow-500/50 neon-glow-gold shadow-md";
+                        }
+                    }
+                }
+            });
+        }
+
+        // ================= 核心修复：引入 Fisher-Yates 科学洗牌算法 =================
+        function fisherYatesShuffle(array) {
+            let currentIndex = array.length, randomIndex;
+            // 只要还有剩余元素
+            while (currentIndex !== 0) {
+                // 挑选一个存活元素
+                randomIndex = Math.floor(Math.random() * currentIndex);
+                currentIndex--;
+                // 将其与当前元素交换
+                [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+            }
+            return array;
+        }
+        // =========================================================================
+
+        // 核心：暴露在全局作用域的重开函数，保证任何内联 onclick 都能完美识别
+        window.initGame = function() {
+            // 使用 Fisher-Yates 算法获得绝对均匀分布的金额数组
+            const shuffledAmounts = fisherYatesShuffle([...PRIZE_AMOUNTS]);
+            
+            cases = [];
+            for (let i = 1; i <= 26; i++) {
+                cases.push({ id: i, amount: shuffledAmounts[i - 1], isOpened: false, isPlayerCase: false });
+            }
+
+            playerCaseId = null;
+            currentRound = 0;
+            casesToOpenThisRound = ROUND_SCENARIOS[currentRound];
+            openedPrizeSet.clear();
+            gameState = 'SELECT_PLAYER_CASE';
+
+            buildAmountBoards();
+            updateAmountBoards();
+            renderCases();
+
+            statusText.innerText = "请选一个箱子，它将陪伴你直面银行家！";
+            statusText.className = "text-base font-bold text-yellow-300 animate-pulse";
+            roundNumDisplay.innerText = "第 1 轮";
+            casesLeftToOpen.innerHTML = `专属箱尚未选定`;
+            remainingTotalCases.innerText = "26";
+
+            playerCaseArea.classList.add('hidden');
+            playerCaseArea.classList.remove('flex');
+            
+            closeAllModals();
+        };
+
+        function renderCases() {
+            casesGrid.innerHTML = '';
+            cases.forEach(item => {
+                if (item.isPlayerCase && item.id === playerCaseId) return;
+
+                const button = document.createElement('button');
+                button.setAttribute('data-id', item.id);
+                button.className = "case-card group w-full h-16 sm:h-20 bg-gradient-to-br from-slate-800 via-slate-700 to-slate-900 rounded-2xl relative flex flex-col items-center justify-center border border-slate-600/50 shadow-lg text-white font-extrabold transition-all duration-300 cursor-pointer";
+
+                if (item.isOpened) {
+                    button.className = "w-full h-16 sm:h-20 bg-slate-950/40 rounded-2xl flex flex-col items-center justify-center border border-slate-900 text-slate-600 scale-95 cursor-not-allowed";
+                    button.innerHTML = `<span class="text-[10px] uppercase font-bold text-slate-700">已开</span><span class="text-xs font-bold line-through mt-0.5">${formatMoney(item.amount)}</span>`;
+                    button.disabled = true;
+                } else {
+                    button.innerHTML = `
+                        <div class="absolute -top-1 w-6 h-1.5 bg-slate-600 rounded-t-sm group-hover:bg-slate-400 transition-colors"></div>
+                        <div class="absolute left-3 top-3 w-1.5 h-1.5 bg-yellow-500 rounded-full"></div>
+                        <div class="absolute right-3 top-3 w-1.5 h-1.5 bg-yellow-500 rounded-full"></div>
+                        <span class="text-xl sm:text-2xl font-black text-slate-100 group-hover:text-yellow-400 tracking-tight transition-colors">${item.id}</span>
+                        <span class="text-[8px] sm:text-[9px] text-slate-400 font-semibold uppercase mt-0.5 tracking-wider">手提箱</span>
+                    `;
+                    button.addEventListener('click', () => handleCaseClick(item.id));
+                }
+                casesGrid.appendChild(button);
+            });
+            remainingTotalCases.innerText = cases.filter(c => !c.isOpened).length;
+        }
+
+        function handleCaseClick(caseId) {
+            const targetCase = cases.find(c => c.id === caseId);
+            if (!targetCase || targetCase.isOpened) return;
+
+            if (gameState === 'SELECT_PLAYER_CASE') {
+                playerCaseId = caseId;
+                targetCase.isPlayerCase = true;
+                gameState = 'PLAYING';
+
+                playerCaseNumber.innerText = caseId;
+                playerCaseArea.classList.remove('hidden');
+                playerCaseArea.classList.add('flex');
+
+                renderCases();
+                currentRound = 0;
+                casesToOpenThisRound = ROUND_SCENARIOS[currentRound];
+                updateRoundState();
+            } else if (gameState === 'PLAYING') {
+                openCase(caseId);
+            }
+        }
+
+        function openCase(caseId) {
+            const targetCase = cases.find(c => c.id === caseId);
+            targetCase.isOpened = true;
+            openedPrizeSet.add(targetCase.amount);
+            showRevealModal(targetCase);
+        }
+
+        function showRevealModal(targetCase) {
+            revealTitle.innerText = `开启 ${targetCase.id} 号箱子`;
+            revealCaseNumber.innerText = targetCase.id;
+            revealAmountValue.innerText = formatMoney(targetCase.amount);
+            
+            revealAmountContainer.classList.remove('opacity-100', 'scale-100');
+            revealAmountContainer.classList.add('opacity-0', 'scale-75');
+            revealCaseBox.classList.remove('border-red-500/50', 'bg-red-950/20', 'border-blue-500/50', 'bg-blue-950/20');
+            revealCaseBox.style.transform = 'scale(1) rotate(0deg)';
+
+            const isLargePrize = targetCase.amount >= 50000;
+            const borderTheme = isLargePrize ? 'border-red-500/50' : 'border-blue-500/50';
+            const bgTheme = isLargePrize ? 'bg-red-950/20' : 'bg-blue-950/20';
+
+            openModal(revealModal);
+
+            setTimeout(() => {
+                revealCaseBox.style.transform = 'scale(1.1) rotate(3deg)';
+                setTimeout(() => {
+                    revealCaseBox.style.transform = 'scale(1.0) rotate(-3deg)';
+                    setTimeout(() => {
+                        revealCaseBox.style.transform = 'scale(1.0) rotate(0deg)';
+                        revealCaseBox.classList.add(borderTheme, bgTheme);
+                        revealAmountContainer.classList.remove('opacity-0', 'scale-75');
+                        revealAmountContainer.classList.add('opacity-100', 'scale-100');
+                        updateAmountBoards();
+                    }, 200);
+                }, 200);
+            }, 300);
+        }
+
+        revealContinueBtn.onclick = function() {
+            closeModal(revealModal);
+            renderCases();
+
+            casesToOpenThisRound--;
+            if (casesToOpenThisRound <= 0) {
+                triggerBankerCall();
+            } else {
+                updateRoundState();
+            }
+        };
+
+        function updateRoundState() {
+            roundNumDisplay.innerText = `第 ${currentRound + 1} 轮`;
+            casesLeftToOpen.innerHTML = `本轮需开启: <span class="text-yellow-400 font-bold text-lg">${casesToOpenThisRound}</span> 箱`;
+            statusText.innerText = `请开启剩余箱子以排除无用金额！`;
+            statusText.className = "text-base font-medium text-white";
+        }
+
+        function startNextRound() {
+            if (currentRound < ROUND_SCENARIOS.length - 1) {
+                const activeUnopenedCount = cases.filter(c => !c.isOpened && !c.isPlayerCase).length;
+                if (activeUnopenedCount > 1) {
+                    currentRound++;
+                    casesToOpenThisRound = Math.min(ROUND_SCENARIOS[currentRound], activeUnopenedCount - 1);
+                    if (casesToOpenThisRound <= 0) casesToOpenThisRound = 1;
+                    updateRoundState();
+                } else {
+                    triggerFinalDecision();
+                }
+            } else {
+                triggerFinalDecision();
+            }
+        }
+
+        function triggerBankerCall() {
+            gameState = 'BANKER_CALL';
+            statusText.innerText = "【热线预警】那个唯利是图的资本家正在拨号...";
+            statusText.className = "text-base font-bold text-red-500 animate-pulse";
+            bankerCallingUi.classList.remove('hidden');
+            bankerOfferUi.classList.add('hidden');
+            openModal(bankerModal);
+        }
+
+        // ================= 毒舌银行家博弈出价与撩拨话术 =================
+        answerPhoneBtn.onclick = function() {
+            const unopenedCases = cases.filter(c => !c.isOpened);
+            const unopenedAmounts = unopenedCases.map(c => c.amount);
+            
+            const sumOfUnopened = unopenedAmounts.reduce((sum, amt) => sum + amt, 0);
+            const expectedValue = sumOfUnopened / unopenedCases.length;
+            
+            const minRemaining = Math.min(...unopenedAmounts);
+            const maxRemaining = Math.max(...unopenedAmounts);
+
+            let basePct = BANKER_PERCENTAGES[currentRound];
+            if (typeof basePct === 'undefined') basePct = 0.95; 
+
+            const randomFluctuation = (Math.random() * 0.04) - 0.02;
+            let finalPct = basePct + randomFluctuation;
+            
+            currentOffer = expectedValue * finalPct;
+            
+            // 绝对硬性约束
+            if (currentOffer >= maxRemaining) {
+                currentOffer = maxRemaining * 0.92; 
+            }
+            if (currentOffer <= minRemaining) {
+                currentOffer = minRemaining + (expectedValue - minRemaining) * 0.12;
+            }
+
+            currentOffer = Math.round(currentOffer);
+            if (currentOffer < 1 && currentOffer > 0.01) {
+                currentOffer = Number(currentOffer.toFixed(2));
+            }
+
+            // 银行家心机台词生成
+            let bankerQuote = "";
+            const isHighRemaining = maxRemaining >= 200000;
+
+            if (unopenedCases.length === 2) {
+                if (isHighRemaining) {
+                    bankerQuote = `听好了！我的心在流血！${currentOffer.toLocaleString()} 是我能大发慈悲给出的最高赏赐！你想签合同拿钱走人，还是去赌那 50% 抱着 ${minRemaining.toLocaleString()} 滚回家破产大哭？`;
+                } else {
+                    bankerQuote = `哼，反正百万大奖都没了。${currentOffer.toLocaleString()} 是我最后的仁慈，你难道还指望靠手里的烂箱子一夜暴富？`;
+                }
+            } else if (currentRound <= 2) {
+                // 前期（第1-3轮）用低价挑衅，故意激怒玩家，刺激其继续冒险，好让其踩雷出丑
+                if (isHighRemaining) {
+                    bankerQuote = `哈哈！我的雷达探测到了你的自负。给你 ${currentOffer.toLocaleString()} 滚粗！嫌少？那就继续按红箱子啊，我已经迫不及待要看你一巴掌把百万金块拍飞时的痛苦表情了！`;
+                } else {
+                    bankerQuote = `开局就踩雷，真是愚蠢的典范。拿着 ${currentOffer.toLocaleString()} 滚回你的安全区，或者在全国观众面前继续硬撑丢脸，选吧！`;
+                }
+            } else if (currentRound >= 3 && currentRound <= 6) {
+                // 中期：开始焦虑，台词开始挑衅与试探，甚至有些虚张声势
+                if (isHighRemaining) {
+                    bankerQuote = `该死，你怎么还没踩雷？！行了，拿上这笔巨款 ${currentOffer.toLocaleString()} 去花天酒地，别在我的场子里碍眼！这可是能买辆跑车的钱，你确定你那破纸箱能比这多？！`;
+                } else {
+                    bankerQuote = `真是个可怜虫，大奖所剩无几。给你 ${currentOffer.toLocaleString()}，这已经是你人生的巅峰了。赶紧成交，别再挣扎了！`;
+                }
+            } else {
+                // 后期（第7-9轮）：大奖仍然在，银行家极度恐慌，故意给出极高价格试图将其劝退
+                if (isHighRemaining) {
+                    bankerQuote = `【警报！银行家头上在冒汗】求你收手吧！${currentOffer.toLocaleString()} 够你花一辈子了！如果你下一轮开箱踩到雷，你将瞬间变得一无所有，这是你最后体面离场的机会！`;
+                } else {
+                    bankerQuote = `虽然场子已经烂了，但我依然愿意施舍给你 ${currentOffer.toLocaleString()}。别再逼自己了，你真要把自己逼上绝路吗？`;
+                }
+            }
+
+            bankerOfferAmount.innerText = formatMoney(currentOffer);
+            bankerOfferComment.innerText = bankerQuote;
+
+            bankerCallingUi.classList.add('hidden');
+            bankerOfferUi.classList.remove('hidden');
+        };
+
+        choiceDealBtn.onclick = function() {
+            gameState = 'ENDED';
+            closeModal(bankerModal);
+            showResult(currentOffer, "DEAL_BANKER");
+        };
+
+        choiceNoDealBtn.onclick = function() {
+            closeModal(bankerModal);
+            const unopenedActiveCount = cases.filter(c => !c.isOpened && !c.isPlayerCase).length;
+            if (unopenedActiveCount > 1) {
+                gameState = 'PLAYING';
+                startNextRound();
+            } else {
+                triggerFinalDecision();
+            }
+        };
+
+        function triggerFinalDecision() {
+            gameState = 'SWAP_DECISION';
+            statusText.innerText = "终局大决战：是否交换最后的手提箱？";
+            statusText.className = "text-base font-extrabold text-blue-400";
+            const playerCase = cases.find(c => c.isPlayerCase);
+            const lastRemainingCase = cases.find(c => !c.isOpened && !c.isPlayerCase);
+            swapPlayerCase.innerText = `箱子 #${playerCase.id}`;
+            swapLastCase.innerText = `箱子 #${lastRemainingCase.id}`;
+            openModal(swapModal);
+        }
+
+        choiceKeepBtn.onclick = function() {
+            const playerCase = cases.find(c => c.isPlayerCase);
+            gameState = 'ENDED';
+            closeModal(swapModal);
+            showResult(playerCase.amount, "KEEP_ORIGINAL");
+        };
+
+        choiceSwapBtn.onclick = function() {
+            const lastRemainingCase = cases.find(c => !c.isOpened && !c.isPlayerCase);
+            gameState = 'ENDED';
+            closeModal(swapModal);
+            showResult(lastRemainingCase.amount, "SWAP_CASE");
+        };
+
+        function showResult(winAmount, winType) {
+            let titleText = "恭喜夺得奖金！";
+            let descText = "";
+            let evaluation = "";
+            const realPlayerCase = cases.find(c => c.isPlayerCase);
+            const lastRemainingCase = cases.find(c => !c.isOpened && !c.isPlayerCase);
+
+            // 1. 更新对比区域
+            document.getElementById('result-player-case-num').innerText = realPlayerCase.id;
+            document.getElementById('result-player-case-amount').innerText = formatMoney(realPlayerCase.amount);
+
+            // 如果已经走到了最一步 (KEEP_ORIGINAL 或者是 SWAP_CASE)，有另一个备选箱子，则显示它的值
+            if (winType !== 'DEAL_BANKER' && lastRemainingCase) {
+                document.getElementById('result-other-case-area').classList.remove('hidden');
+                document.getElementById('result-comparison-vs').classList.remove('hidden');
+                document.getElementById('result-other-case-num').innerText = lastRemainingCase.id;
+                document.getElementById('result-other-case-amount').innerText = formatMoney(lastRemainingCase.amount);
+            } else {
+                // 如果是提前和银行家成交(DEAL)，隐藏右边的另一个对比箱子(因为场上还剩很多箱子，对比专属箱即可)
+                document.getElementById('result-other-case-area').classList.add('hidden');
+                document.getElementById('result-comparison-vs').classList.add('hidden');
+            }
+
+            // 2. 详细文案计算
+            if (winType === 'DEAL_BANKER') {
+                descText = "理性的选择！您与银行家达成了 DEAL 成交协议！";
+                if (winAmount > realPlayerCase.amount) {
+                    evaluation = `绝对的博弈大师！您拿着高额折现 ${winAmount.toLocaleString()} 潇洒走人，而您的专属箱中其实只装了区区 ${formatMoney(realPlayerCase.amount)}。银行家算计失败，在办公室气得砸了咖啡杯！`;
+                } else {
+                    evaluation = `规避了风险，安全落袋。但其实你原本能拿到更多你的专属手提箱里，其实装了整整 ${formatMoney(realPlayerCase.amount)}！你被银行家的精妙心理战给吓退了。`;
+                }
+            } else {
+                const actionText = (winType === 'SWAP_CASE') ? "交换最后箱子" : "坚守最初选择";
+                descText = `您拒绝了所有诱惑，以 ${actionText} 的方式强行开启了命运！`;
+                
+                if (winAmount >= 500000) {
+                    evaluation = `神一般的直觉！你彻底击溃了资本家，将终极大奖 ${formatMoney(winAmount)} 收入囊中！银行家气得直接拔掉了办公室的电话线！`;
+                } else if (winAmount >= 50000) {
+                    evaluation = `非常不错的成绩！在巨大的心理压力下，成功带着丰厚资产 ${formatMoney(winAmount)} 凯旋，你战胜了风险！`;
+                } else {
+                    evaluation = `惨痛的冒险！你赌上了所有，但命运之箱里只有可怜的 ${formatMoney(winAmount)}。电话那头传来了银行家极其刺耳的嘲笑声`;
+                }
+            }
+
+            if (winAmount === 1000000) titleText = " 百万神话诞生！ ";
+            else if (winAmount <= 10) titleText = "一贫如洗离场 ";
+
+            resultTitle.innerText = titleText;
+            resultSource.innerText = descText;
+            resultAmount.innerText = formatMoney(winAmount);
+            resultEvaluation.innerText = evaluation;
+
+            openModal(resultModal);
+        }
+
+        // 规则控制
+        document.getElementById('rules-btn').onclick = () => openModal(rulesModal);
+        document.getElementById('close-rules-btn').onclick = () => closeModal(rulesModal);
+        document.getElementById('rules-confirm-btn').onclick = () => closeModal(rulesModal);
+
+        function openModal(modal) {
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modal.classList.add('opacity-100');
+            }, 10);
+        }
+
+        function closeModal(modal) {
+            modal.classList.remove('opacity-100');
+            modal.classList.add('opacity-0');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+        }
+
+        function closeAllModals() {
+            closeModal(bankerModal);
+            closeModal(revealModal);
+            closeModal(swapModal);
+            closeModal(resultModal);
+            closeModal(rulesModal);
+        }
+
+        // 启动执行
+        window.onload = function() {
+            window.initGame();
+        };
+    </script>
+</body>
+</html>
