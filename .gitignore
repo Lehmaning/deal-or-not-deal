@@ -1,3 +1,5 @@
 ".playwright-cli/"  
 ".codegraph/"  
 ".omo/"  
+".omo/run-continuation/"  
+".sisyphus/"  
