@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://lehmaning.github.io/deal-or-not-deal/sitemap.xml
