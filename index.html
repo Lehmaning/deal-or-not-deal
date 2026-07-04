@@ -4,6 +4,40 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Deal or No Deal - 黄金开箱夺宝战</title>
+
+    <!-- Favicons -->
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
+    <link rel="shortcut icon" href="favicon.ico">
+
+    <!-- Apple Touch Icon -->
+    <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+
+    <!-- Apple Mobile Web App -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="开箱夺宝战">
+
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="manifest.json">
+
+    <!-- Theme Color -->
+    <meta name="theme-color" content="#1e1b4b">
+
+    <!-- Open Graph (social sharing) -->
+    <meta property="og:title" content="Deal or No Deal - 黄金开箱夺宝战">
+    <meta property="og:description" content="直面资本家银行家，赢取虚拟百万财富">
+    <meta property="og:image" content="https://lehmaning.github.io/deal-or-not-deal/og-image.png">
+    <meta property="og:url" content="https://lehmaning.github.io/deal-or-not-deal/">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Deal or No Deal - 黄金开箱夺宝战">
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Deal or No Deal - 黄金开箱夺宝战">
+    <meta name="twitter:description" content="直面资本家银行家，赢取虚拟百万财富">
+    <meta name="twitter:image" content="https://lehmaning.github.io/deal-or-not-deal/og-image.png">
+
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Font Awesome 图标 -->
@@ -783,6 +817,15 @@
         window.onload = function() {
             window.initGame();
         };
+
+        // Service Worker Registration
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(reg => console.log('SW registered:', reg.scope))
+                    .catch(err => console.log('SW registration failed:', err));
+            });
+        }
     </script>
 </body>
 </html>
